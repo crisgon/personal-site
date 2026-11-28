@@ -1,44 +1,63 @@
 import { FaDisplay } from "react-icons/fa6";
-import { Anime } from "./types";
+import { Anime, MALAnimeListResponse } from "./types";
 import { getDiffDate } from "@/lib/date";
 import { REVALIDATE_CONFIG } from "@/config/revalidate";
 import { LastAnimeInfo } from "./last-anime-info";
 
 const USERNAME = "crisgonn";
+const MAL_API_URL = process.env.MAL_API_URL ?? "https://api.myanimelist.net/v2";
+const ANIME_FIELDS = [
+  "list_status",
+  "synopsis",
+  "alternative_titles",
+  "mean",
+  "num_episodes",
+].join(",");
 
-const jikanApi = process.env.NEXT_PUBLIC_JIKAN_API_URL;
-
-function getLastUpdatesURL(user: string) {
-  return `${jikanApi}/users/${USERNAME}/userupdates`;
+function getLastAnimeListURL(user: string) {
+  return `${MAL_API_URL}/users/${user}/animelist?sort=list_updated_at&limit=1&nsfw=true&fields=${ANIME_FIELDS}`;
 }
 
 async function getData(): Promise<Anime | null> {
+  const clientId = process.env.MAL_CLIENT_ID;
+
+  if (!clientId) {
+    return null;
+  }
+
   try {
-    const lastUpdateRes = await fetch(getLastUpdatesURL(USERNAME), {
+    const response = await fetch(getLastAnimeListURL(USERNAME), {
+      headers: {
+        "X-MAL-CLIENT-ID": clientId,
+      },
       next: {
         revalidate: REVALIDATE_CONFIG.ANIME,
       },
     });
-    const lastUpdateJson = await lastUpdateRes.json();
 
-    const lastUpdate = lastUpdateJson.data.anime[0];
+    if (!response.ok) {
+      return null;
+    }
 
-    const animeInfoRes = await fetch(
-      `${jikanApi}/anime/${lastUpdate.entry.mal_id}`,
-    );
-    const animeJson = await animeInfoRes.json();
-    const anime = animeJson.data;
+    const json: MALAnimeListResponse = await response.json();
+    const lastItem = json.data?.[0];
+
+    if (!lastItem) {
+      return null;
+    }
+
+    const { node, list_status } = lastItem;
 
     return {
-      synopsis: anime.synopsis,
-      title: anime.title,
-      japaneseTitle: anime.title_japanese,
-      imageUrl: anime.images.webp.image_url,
-      date: lastUpdate.date,
-      episodes_seen: lastUpdate.episodes_seen,
-      episodes_total: lastUpdate.episodes_total,
-      score: anime.score,
-      status: anime.status,
+      synopsis: node.synopsis ?? "",
+      title: node.title,
+      japaneseTitle: node.alternative_titles?.ja ?? "",
+      imageUrl: node.main_picture?.large ?? node.main_picture?.medium ?? "",
+      date: list_status.updated_at,
+      episodes_seen: list_status.num_episodes_watched,
+      episodes_total: node.num_episodes ?? 0,
+      score: node.mean ? String(node.mean) : "",
+      status: list_status.status,
     };
   } catch {
     return null;
@@ -50,7 +69,7 @@ export async function LastAnimeWatched() {
 
   if (!lastAnime) return <div className="h-10  mt-5" />;
 
-  const isCompleted = lastAnime.status === "Completed";
+  const isCompleted = lastAnime.status === "completed";
 
   return (
     <div className="flex flex-col gap-4 mt-5 text-white ">
