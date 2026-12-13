@@ -47,6 +47,9 @@ export default async function RootLayout({
               <Header.NavItem name="events">
                 <Link href="/events">Eventos</Link>
               </Header.NavItem>
+              <Header.NavItem name="animes">
+                <Link href="/animes">Animes</Link>
+              </Header.NavItem>
             </Header.Nav>
           </Header.Root>
 
